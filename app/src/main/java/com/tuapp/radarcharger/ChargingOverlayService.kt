@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -30,18 +31,31 @@ class ChargingOverlayService : Service() {
     private var radarView: RadarChargingView? = null
     private var isOverlayAttached = false
     private var isReceiverRegistered = false
+    private var emptyChecks = 0
 
     private val handler = Handler(Looper.getMainLooper())
 
     private val checkRunnable = object : Runnable {
         override fun run() {
-            val telemetry = BatteryTelemetryReader.read(this@ChargingOverlayService)
-            if (!HudPrefs.isOverlayEnabled(this@ChargingOverlayService) || !telemetry.isCharging) {
+            if (!HudPrefs.isOverlayEnabled(this@ChargingOverlayService)) {
                 stopSelf()
                 return
             }
 
-            if (isDeviceLockedOrScreenOff()) {
+            val telemetry = BatteryTelemetryReader.read(this@ChargingOverlayService)
+            val charging = telemetry.isCharging || isBatteryChargingSticky()
+
+            if (!charging) {
+                emptyChecks++
+                if (emptyChecks >= 3) {
+                    stopSelf()
+                    return
+                }
+            } else {
+                emptyChecks = 0
+            }
+
+            if (charging && isDeviceLockedOrScreenOff()) {
                 showOverlayIfPermitted(telemetry)
             } else {
                 removeOverlay()
@@ -58,7 +72,7 @@ class ChargingOverlayService : Service() {
                 Intent.ACTION_POWER_DISCONNECTED -> stopSelf()
                 Intent.ACTION_SCREEN_OFF -> {
                     val telemetry = BatteryTelemetryReader.read(context)
-                    if (HudPrefs.isOverlayEnabled(context) && telemetry.isCharging) {
+                    if (HudPrefs.isOverlayEnabled(context) && (telemetry.isCharging || isBatteryChargingSticky())) {
                         showOverlayIfPermitted(telemetry)
                     }
                 }
@@ -94,6 +108,13 @@ class ChargingOverlayService : Service() {
         handler.post(checkRunnable)
     }
 
+    private fun isBatteryChargingSticky(): Boolean {
+        val batteryStatus = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        return status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+    }
+
     private fun isDeviceLockedOrScreenOff(): Boolean {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
@@ -101,7 +122,7 @@ class ChargingOverlayService : Service() {
     }
 
     private fun showOverlayIfPermitted(telemetry: BatteryTelemetry) {
-        if (!HudPrefs.isOverlayEnabled(this) || !telemetry.isCharging) {
+        if (!HudPrefs.isOverlayEnabled(this)) {
             removeOverlay()
             return
         }
