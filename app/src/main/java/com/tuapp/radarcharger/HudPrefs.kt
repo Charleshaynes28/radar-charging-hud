@@ -15,49 +15,52 @@ object HudPrefs {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    var overlayEnabled: Boolean
-        get() = true
-        set(_) {}
-
     fun isOverlayEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_ENABLED, true)
 
-    fun setOverlayEnabled(context: Context, value: Boolean) =
-        prefs(context).edit().putBoolean(KEY_ENABLED, value).apply()
+    fun setOverlayEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ENABLED, value).commit()
+    }
 
     fun showRadar(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SHOW_RADAR, true)
 
-    fun setShowRadar(context: Context, value: Boolean) =
-        prefs(context).edit().putBoolean(KEY_SHOW_RADAR, value).apply()
+    fun setShowRadar(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHOW_RADAR, value).commit()
+    }
 
     fun showPercent(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SHOW_PERCENT, true)
 
-    fun setShowPercent(context: Context, value: Boolean) =
-        prefs(context).edit().putBoolean(KEY_SHOW_PERCENT, value).apply()
+    fun setShowPercent(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHOW_PERCENT, value).commit()
+    }
 
     fun showMode(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SHOW_MODE, true)
 
-    fun setShowMode(context: Context, value: Boolean) =
-        prefs(context).edit().putBoolean(KEY_SHOW_MODE, value).apply()
+    fun setShowMode(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHOW_MODE, value).commit()
+    }
 
     fun showTime(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SHOW_TIME, true)
 
-    fun setShowTime(context: Context, value: Boolean) =
-        prefs(context).edit().putBoolean(KEY_SHOW_TIME, value).apply()
+    fun setShowTime(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHOW_TIME, value).commit()
+    }
 
     fun showVoltage(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SHOW_VOLTAGE, true)
 
-    fun setShowVoltage(context: Context, value: Boolean) =
-        prefs(context).edit().putBoolean(KEY_SHOW_VOLTAGE, value).apply()
+    fun setShowVoltage(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHOW_VOLTAGE, value).commit()
+    }
 
     fun showWatts(context: Context): Boolean =
         prefs(context).getBoolean(KEY_SHOW_WATTS, true)
 
-    fun setShowWatts(context: Context, value: Boolean) =
-        prefs(context).edit().putBoolean(KEY_SHOW_WATTS, value).apply()
+    fun setShowWatts(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHOW_WATTS, value).commit()
+    }
 }
