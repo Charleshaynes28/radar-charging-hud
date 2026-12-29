@@ -3,6 +3,8 @@ package com.tuapp.radarcharger
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 
 class PowerReceiver : BroadcastReceiver() {
@@ -10,7 +12,8 @@ class PowerReceiver : BroadcastReceiver() {
         val serviceIntent = Intent(context, ChargingOverlayService::class.java)
         when (intent.action) {
             Intent.ACTION_POWER_CONNECTED -> {
-                if (HudPrefs.isOverlayEnabled(context)) {
+                val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+                if (HudPrefs.isOverlayEnabled(context) && canOverlay) {
                     ContextCompat.startForegroundService(context, serviceIntent)
                 }
             }
