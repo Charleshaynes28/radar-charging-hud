@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 
 class MainActivity : Activity() {
@@ -46,11 +47,18 @@ class MainActivity : Activity() {
         }
         container.addView(statusText)
 
-        fun addToggle(baseLabel: String, initial: Boolean, onChange: (Boolean) -> Unit) {
+        fun addToggle(
+            baseLabel: String,
+            getter: () -> Boolean,
+            setter: (Boolean) -> Unit,
+            extraAction: ((Boolean) -> Unit)? = null
+        ) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, 14, 0, 14)
+                isClickable = true
+                isFocusable = true
             }
 
             val labelView = TextView(this).apply {
@@ -59,7 +67,6 @@ class MainActivity : Activity() {
             }
 
             val sw = Switch(this).apply {
-                isChecked = initial
                 showText = true
                 textOn = "ON"
                 textOff = "OFF"
@@ -70,16 +77,25 @@ class MainActivity : Activity() {
                 )
             }
 
-            fun renderState(enabled: Boolean) {
-                labelView.text = if (enabled) "$baseLabel  [ON]" else "$baseLabel  [OFF]"
-                labelView.setTextColor(if (enabled) Color.parseColor("#00FF66") else Color.parseColor("#888888"))
+            fun render(value: Boolean) {
+                sw.setOnCheckedChangeListener(null)
+                sw.isChecked = value
+                labelView.text = if (value) "$baseLabel  [ON]" else "$baseLabel  [OFF]"
+                labelView.setTextColor(if (value) Color.parseColor("#00FF66") else Color.parseColor("#888888"))
+                sw.setOnCheckedChangeListener { _, checked ->
+                    setter(checked)
+                    render(checked)
+                    extraAction?.invoke(checked)
+                }
             }
 
-            renderState(initial)
+            render(getter())
 
-            sw.setOnCheckedChangeListener { _, checked ->
-                renderState(checked)
-                onChange(checked)
+            row.setOnClickListener {
+                val next = !sw.isChecked
+                setter(next)
+                render(next)
+                extraAction?.invoke(next)
             }
 
             row.addView(labelView)
@@ -87,46 +103,39 @@ class MainActivity : Activity() {
             container.addView(row)
         }
 
-        addToggle("Activar en bloqueo al cargar", HudPrefs.isOverlayEnabled(this)) { enabled ->
-            HudPrefs.setOverlayEnabled(this, enabled)
-            val svc = Intent(this, ChargingOverlayService::class.java)
-            if (enabled) {
-                ContextCompat.startForegroundService(this, svc)
-            } else {
-                stopService(svc)
+        addToggle(
+            baseLabel = "Activar en bloqueo al cargar",
+            getter = { HudPrefs.isOverlayEnabled(this) },
+            setter = { HudPrefs.setOverlayEnabled(this, it) },
+            extraAction = { enabled ->
+                val svc = Intent(this, ChargingOverlayService::class.java)
+                if (enabled) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+                        Toast.makeText(this, "Activa primero el permiso de superposición", Toast.LENGTH_SHORT).show()
+                    } else {
+                        ContextCompat.startForegroundService(this, svc)
+                    }
+                } else {
+                    stopService(svc)
+                }
             }
-        }
+        )
 
-        addToggle("Mostrar radar circular", HudPrefs.showRadar(this)) {
-            HudPrefs.setShowRadar(this, it)
-        }
-        addToggle("Mostrar porcentaje y barra", HudPrefs.showPercent(this)) {
-            HudPrefs.setShowPercent(this, it)
-        }
-        addToggle("Mostrar modo de carga", HudPrefs.showMode(this)) {
-            HudPrefs.setShowMode(this, it)
-        }
-        addToggle("Mostrar tiempo restante", HudPrefs.showTime(this)) {
-            HudPrefs.setShowTime(this, it)
-        }
-        addToggle("Mostrar voltaje (V)", HudPrefs.showVoltage(this)) {
-            HudPrefs.setShowVoltage(this, it)
-        }
-        addToggle("Mostrar vatios (W)", HudPrefs.showWatts(this)) {
-            HudPrefs.setShowWatts(this, it)
-        }
+        addToggle("Mostrar radar circular", { HudPrefs.showRadar(this) }, { HudPrefs.setShowRadar(this, it) })
+        addToggle("Mostrar porcentaje y barra", { HudPrefs.showPercent(this) }, { HudPrefs.setShowPercent(this, it) })
+        addToggle("Mostrar modo de carga", { HudPrefs.showMode(this) }, { HudPrefs.setShowMode(this, it) })
+        addToggle("Mostrar tiempo restante", { HudPrefs.showTime(this) }, { HudPrefs.setShowTime(this, it) })
+        addToggle("Mostrar voltaje (V)", { HudPrefs.showVoltage(this) }, { HudPrefs.setShowVoltage(this, it) })
+        addToggle("Mostrar vatios (W)", { HudPrefs.showWatts(this) }, { HudPrefs.setShowWatts(this, it) })
 
         permissionButton = Button(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 28 }
             setOnClickListener { openOverlayPermissionScreen() }
         }
-        container.addView(LinearLayout.LayoutParams.WRAP_CONTENT.let {
-            permissionButton.apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = 28 }
-            }
-        })
+        container.addView(permissionButton)
 
         container.addView(Button(this).apply {
             text = "Vista previa del radar"
