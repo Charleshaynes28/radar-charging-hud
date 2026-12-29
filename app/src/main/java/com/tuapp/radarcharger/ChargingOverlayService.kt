@@ -12,71 +12,54 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.graphics.PixelFormat
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.provider.Settings
-import android.view.Gravity
-import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
 class ChargingOverlayService : Service() {
 
-    private lateinit var windowManager: WindowManager
-    private var radarView: RadarChargingView? = null
-    private var isOverlayAttached = false
-    private var isReceiverRegistered = false
-    private var emptyChecks = 0
-
     private val handler = Handler(Looper.getMainLooper())
+    private var isReceiverRegistered = false
+    private var missCount = 0
 
-    private val checkRunnable = object : Runnable {
+    private val loopRunnable = object : Runnable {
         override fun run() {
             if (!HudPrefs.isOverlayEnabled(this@ChargingOverlayService)) {
                 stopSelf()
                 return
             }
 
-            val telemetry = BatteryTelemetryReader.read(this@ChargingOverlayService)
-            val charging = telemetry.isCharging || isBatteryChargingSticky()
-
+            val charging = isChargingNow()
             if (!charging) {
-                emptyChecks++
-                if (emptyChecks >= 3) {
+                missCount++
+                if (missCount >= 3) {
                     stopSelf()
                     return
                 }
             } else {
-                emptyChecks = 0
+                missCount = 0
+                if (isLockedOrOff()) {
+                    openLockRadar()
+                }
             }
-
-            if (charging && isDeviceLockedOrScreenOff()) {
-                showOverlayIfPermitted(telemetry)
-            } else {
-                removeOverlay()
-            }
-
-            radarView?.telemetry = telemetry
-            handler.postDelayed(this, 2000)
+            handler.postDelayed(this, 3000)
         }
     }
 
-    private val systemReceiver = object : BroadcastReceiver() {
+    private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_POWER_DISCONNECTED -> stopSelf()
                 Intent.ACTION_SCREEN_OFF -> {
-                    val telemetry = BatteryTelemetryReader.read(context)
-                    if (HudPrefs.isOverlayEnabled(context) && (telemetry.isCharging || isBatteryChargingSticky())) {
-                        showOverlayIfPermitted(telemetry)
+                    if (HudPrefs.isOverlayEnabled(context) && isChargingNow()) {
+                        openLockRadar()
                     }
                 }
-                Intent.ACTION_USER_PRESENT -> removeOverlay()
             }
         }
     }
@@ -88,155 +71,102 @@ class ChargingOverlayService : Service() {
             return
         }
 
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        startAsForeground()
+        startForegroundNotification()
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_USER_PRESENT)
         }
-
-        ContextCompat.registerReceiver(
-            this,
-            systemReceiver,
-            filter,
-            ContextCompat.RECEIVER_EXPORTED
-        )
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         isReceiverRegistered = true
 
-        handler.post(checkRunnable)
+        handler.post(loopRunnable)
     }
 
-    private fun isBatteryChargingSticky(): Boolean {
-        val batteryStatus = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+    private fun isChargingNow(): Boolean {
+        val telemetry = BatteryTelemetryReader.read(this)
+        if (telemetry.isCharging) return true
+        val statusIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val status = statusIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         return status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
     }
 
-    private fun isDeviceLockedOrScreenOff(): Boolean {
+    private fun isLockedOrOff(): Boolean {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         return !pm.isInteractive || km.isKeyguardLocked
     }
 
-    private fun showOverlayIfPermitted(telemetry: BatteryTelemetry) {
-        if (!HudPrefs.isOverlayEnabled(this)) {
-            removeOverlay()
-            return
+    private fun openLockRadar() {
+        val intent = Intent(this, LockOverlayActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_HISTORY or
+                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+            )
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            return
-        }
-
-        if (isOverlayAttached && radarView != null) {
-            radarView?.applyPrefsAndTelemetry(telemetry)
-            return
-        }
-
-        val view = RadarChargingView(this).apply {
-            applyPrefsAndTelemetry(telemetry)
-            setOnClickListener { removeOverlay() }
-        }
-
-        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
-
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            layoutType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.CENTER
-        }
-
         try {
-            windowManager.addView(view, params)
-            radarView = view
-            isOverlayAttached = true
+            startActivity(intent)
         } catch (_: Exception) {
-            radarView = null
-            isOverlayAttached = false
         }
     }
 
-    private fun RadarChargingView.applyPrefsAndTelemetry(telemetry: BatteryTelemetry) {
-        this.telemetry = telemetry
-        this.showRadar = HudPrefs.showRadar(this@ChargingOverlayService)
-        this.showPercent = HudPrefs.showPercent(this@ChargingOverlayService)
-        this.showMode = HudPrefs.showMode(this@ChargingOverlayService)
-        this.showTime = HudPrefs.showTime(this@ChargingOverlayService)
-        this.showVoltage = HudPrefs.showVoltage(this@ChargingOverlayService)
-        this.showWatts = HudPrefs.showWatts(this@ChargingOverlayService)
-    }
+    private fun startForegroundNotification() {
+        val channelId = "radar_charging_hud_v2"
+        val nm = getSystemService(NotificationManager::class.java)
 
-    private fun removeOverlay() {
-        val view = radarView
-        if (view != null && isOverlayAttached) {
-            try {
-                windowManager.removeView(view)
-            } catch (_: IllegalArgumentException) {
-            }
-        }
-        radarView = null
-        isOverlayAttached = false
-    }
-
-    private fun startAsForeground() {
-        val channelId = "radar_charging_overlay"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
                 "Radar Charging HUD",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            val nm = getSystemService(NotificationManager::class.java)
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Muestra el radar de carga en pantalla de bloqueo"
+            }
             nm.createNotificationChannel(channel)
         }
 
-        val openIntent = Intent(this, LockOverlayActivity::class.java).apply {
+        val fullScreenIntent = Intent(this, LockOverlayActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
-        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         } else {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
-        val pendingIntent = PendingIntent.getActivity(this, 0, openIntent, pendingFlags)
+        val fullScreenPending = PendingIntent.getActivity(this, 10, fullScreenIntent, flags)
 
         val hasNotifPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
 
-        val notification: Notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Radar Charging HUD activo")
+        val builder = NotificationCompat.Builder(this, channelId)
+            .setContentTitle("Radar Charging HUD")
             .setContentText(
-                if (hasNotifPerm) "Monitoreando carga y bloqueo"
-                else "Activa permiso de notificaciones para ver estado"
+                if (hasNotifPerm) "Cargando: radar listo para bloqueo"
+                else "Activa permiso de notificaciones en Ajustes"
             )
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(fullScreenPending)
             .setOngoing(true)
-            .build()
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
 
-        startForeground(1001, notification)
+        val canUseFullScreen = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            nm.canUseFullScreenIntent()
+        if (canUseFullScreen) {
+            builder.setFullScreenIntent(fullScreenPending, true)
+        }
+
+        startForeground(1001, builder.build())
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(checkRunnable)
-        removeOverlay()
+        handler.removeCallbacks(loopRunnable)
         if (isReceiverRegistered) {
             try {
-                unregisterReceiver(systemReceiver)
+                unregisterReceiver(receiver)
             } catch (_: IllegalArgumentException) {
             }
             isReceiverRegistered = false
@@ -246,4 +176,3 @@ class ChargingOverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
-
