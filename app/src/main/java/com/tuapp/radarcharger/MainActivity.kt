@@ -1,6 +1,8 @@
 package com.tuapp.radarcharger
 
+import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -25,6 +27,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        requestNotificationPermissionIfNeeded()
+
         val root = ScrollView(this).apply {
             setBackgroundColor(Color.BLACK)
         }
@@ -35,7 +39,7 @@ class MainActivity : Activity() {
         root.addView(container)
 
         container.addView(TextView(this).apply {
-            text = "Radar Charging HUD"
+            text = "Radar Charging HUD (v2)"
             setTextColor(Color.parseColor("#00FF66"))
             textSize = 24f
             setPadding(0, 0, 0, 12)
@@ -111,12 +115,8 @@ class MainActivity : Activity() {
                 val svc = Intent(this, ChargingOverlayService::class.java)
                 if (!enabled) {
                     stopService(svc)
-                } else if (BatteryTelemetryReader.read(this).isCharging) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-                        Toast.makeText(this, "Activa primero el permiso de superposición", Toast.LENGTH_SHORT).show()
-                    } else {
-                        ContextCompat.startForegroundService(this, svc)
-                    }
+                } else {
+                    startServiceSafe()
                 }
             }
         )
@@ -137,12 +137,46 @@ class MainActivity : Activity() {
         }
         container.addView(permissionButton)
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            container.addView(Button(this).apply {
+                text = "Permiso: Pantalla completa en notificación"
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = 14 }
+                setOnClickListener {
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {
+                        Toast.makeText(this@MainActivity, "Revisa Notificaciones en Ajustes", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            })
+        }
+
+        container.addView(Button(this).apply {
+            text = "Iniciar servicio de carga ahora"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 14 }
+            setOnClickListener {
+                HudPrefs.setOverlayEnabled(this@MainActivity, true)
+                startServiceSafe()
+            }
+        })
+
         container.addView(Button(this).apply {
             text = "Vista previa del radar"
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 16 }
+            ).apply { topMargin = 14 }
             setOnClickListener {
                 val preview = RadarChargingView(this@MainActivity).apply {
                     telemetry = BatteryTelemetryReader.read(this@MainActivity)
@@ -167,17 +201,32 @@ class MainActivity : Activity() {
         refreshPermissionStatus()
     }
 
-    private fun refreshPermissionStatus() {
-        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
-        if (granted) {
-            statusText.text = "Permiso overlay: ACTIVADO"
-            statusText.setTextColor(Color.parseColor("#00FF66"))
-            permissionButton.text = "Permiso overlay concedido (ajustar)"
-        } else {
-            statusText.text = "Permiso overlay: NO ACTIVADO"
-            statusText.setTextColor(Color.parseColor("#FF6666"))
-            permissionButton.text = "Permiso: Mostrar encima de otras apps"
+    private fun startServiceSafe() {
+        ContextCompat.startForegroundService(this, Intent(this, ChargingOverlayService::class.java))
+        Toast.makeText(this, "Servicio iniciado", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2001)
+            }
         }
+    }
+
+    private fun refreshPermissionStatus() {
+        val overlayOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+        val notifOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        val nm = getSystemService(NotificationManager::class.java)
+        val fsiOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || nm.canUseFullScreenIntent()
+
+        statusText.text = "Overlay: ${if (overlayOk) "OK" else "NO"} | Notif: ${if (notifOk) "OK" else "NO"} | FSI: ${if (fsiOk) "OK" else "NO"}"
+        statusText.setTextColor(if (notifOk) Color.parseColor("#00FF66") else Color.parseColor("#FF6666"))
+        permissionButton.text = if (overlayOk) "Permiso overlay concedido (ajustar)" else "Permiso: Mostrar encima de otras apps"
     }
 
     private fun openOverlayPermissionScreen() {
