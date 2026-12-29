@@ -21,6 +21,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".LockOverlayActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:turnScreenOn="false" />
+
         <service
             android:name=".RadarDreamService"
             android:exported="true"
@@ -51,4 +60,3 @@
 
     </application>
 </manifest>
-
