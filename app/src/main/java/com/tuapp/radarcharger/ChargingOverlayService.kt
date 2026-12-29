@@ -54,6 +54,14 @@ class ChargingOverlayService : Service() {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
+                Intent.ACTION_POWER_CONNECTED -> {
+                    if (HudPrefs.isOverlayEnabled(context)) {
+                        missCount = 0
+                        if (isLockedOrOff()) {
+                            openLockRadar()
+                        }
+                    }
+                }
                 Intent.ACTION_POWER_DISCONNECTED -> stopSelf()
                 Intent.ACTION_SCREEN_OFF -> {
                     if (HudPrefs.isOverlayEnabled(context) && isChargingNow()) {
@@ -74,6 +82,7 @@ class ChargingOverlayService : Service() {
         startForegroundNotification()
 
         val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_SCREEN_OFF)
         }
@@ -176,3 +185,4 @@ class ChargingOverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
+
