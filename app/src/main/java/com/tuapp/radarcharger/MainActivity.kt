@@ -3,11 +3,15 @@ package com.tuapp.radarcharger
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -24,6 +28,8 @@ class MainActivity : Activity() {
 
     private lateinit var statusText: TextView
     private lateinit var permissionButton: Button
+    private var powerReceiver: BroadcastReceiver? = null
+    private var wasCharging = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,7 +122,7 @@ class MainActivity : Activity() {
                 val svc = Intent(this, ChargingOverlayService::class.java)
                 if (!enabled) {
                     stopService(svc)
-                } else {
+                } else if (isChargingNow()) {
                     startServiceSafe()
                 }
             }
@@ -197,9 +203,49 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    override fun onStart() {
+        super.onStart()
+        wasCharging = isChargingNow()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val chargingNow = isChargingNow()
+                if (chargingNow && !wasCharging && HudPrefs.isOverlayEnabled(context)) {
+                    startServiceSafe()
+                }
+                wasCharging = chargingNow
+            }
+        }
+        powerReceiver = receiver
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+        }
+        ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+    }
+
+    override fun onStop() {
+        powerReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        powerReceiver = null
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         refreshPermissionStatus()
+    }
+
+    private fun isChargingNow(): Boolean {
+        val telemetry = BatteryTelemetryReader.read(this)
+        if (telemetry.isCharging) return true
+        val statusIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val status = statusIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        return status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
     }
 
     private fun startServiceSafe() {
