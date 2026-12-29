@@ -15,7 +15,7 @@ class PowerReceiver : BroadcastReceiver() {
         when (intent.action) {
             Intent.ACTION_POWER_CONNECTED -> {
                 val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
-                if (HudPrefs.isOverlayEnabled(context) && canOverlay && isActuallyCharging(context)) {
+                if (HudPrefs.isOverlayEnabled(context) && canOverlay) {
                     ContextCompat.startForegroundService(context, serviceIntent)
                 }
             }
@@ -23,12 +23,5 @@ class PowerReceiver : BroadcastReceiver() {
                 context.stopService(serviceIntent)
             }
         }
-    }
-
-    private fun isActuallyCharging(context: Context): Boolean {
-        val batteryStatus = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        return status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
     }
 }
