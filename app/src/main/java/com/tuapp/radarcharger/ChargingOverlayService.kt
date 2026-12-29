@@ -1,5 +1,6 @@
 package com.tuapp.radarcharger
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -39,8 +40,13 @@ class ChargingOverlayService : Service() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> showOverlayIfPermitted()
-                Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> removeOverlay()
+                Intent.ACTION_SCREEN_OFF -> showOverlayIfLocked()
+                Intent.ACTION_USER_PRESENT -> removeOverlay()
+                Intent.ACTION_SCREEN_ON -> {
+                    if (!isDeviceLocked()) {
+                        removeOverlay()
+                    }
+                }
             }
         }
     }
@@ -60,15 +66,25 @@ class ChargingOverlayService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
         }
-        registerReceiver(screenReceiver, filter)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(screenReceiver, filter)
+        }
 
         val pm = getSystemService(POWER_SERVICE) as PowerManager
-        if (!pm.isInteractive) {
-            showOverlayIfPermitted()
+        if (!pm.isInteractive || isDeviceLocked()) {
+            showOverlayIfLocked()
         }
     }
 
-    private fun showOverlayIfPermitted() {
+    private fun isDeviceLocked(): Boolean {
+        val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        return km.isKeyguardLocked
+    }
+
+    private fun showOverlayIfLocked() {
         if (isOverlayAttached || !HudPrefs.isOverlayEnabled(this)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             return
@@ -98,7 +114,7 @@ class ChargingOverlayService : Service() {
             layoutType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.CENTER
@@ -115,7 +131,10 @@ class ChargingOverlayService : Service() {
         handler.removeCallbacks(updateRunnable)
         val view = radarView
         if (view != null && isOverlayAttached) {
-            windowManager.removeView(view)
+            try {
+                windowManager.removeView(view)
+            } catch (_: IllegalArgumentException) {
+            }
         }
         radarView = null
         isOverlayAttached = false
@@ -154,3 +173,4 @@ class ChargingOverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
+
