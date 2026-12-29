@@ -22,6 +22,13 @@ class RadarChargingView @JvmOverloads constructor(
         isCharging = false
     )
 
+    var showRadar: Boolean = true
+    var showPercent: Boolean = true
+    var showMode: Boolean = true
+    var showTime: Boolean = true
+    var showVoltage: Boolean = true
+    var showWatts: Boolean = true
+
     private val bgPaint = Paint().apply { color = Color.BLACK }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#00FF66")
@@ -61,54 +68,56 @@ class RadarChargingView @JvmOverloads constructor(
         val cy = h * 0.35f
         val rOuter = radarDiameter / 2f
 
-        val rHoursInner = rOuter * 0.66f
-        val rMinInner = rOuter * 0.40f
-        val rSecInner = rOuter * 0.14f
+        if (showRadar) {
+            val rHoursInner = rOuter * 0.66f
+            val rMinInner = rOuter * 0.40f
+            val rSecInner = rOuter * 0.14f
 
-        canvas.drawCircle(cx, cy, rOuter, linePaint)
-        canvas.drawCircle(cx, cy, rHoursInner, linePaint)
-        canvas.drawCircle(cx, cy, rMinInner, linePaint)
-        canvas.drawCircle(cx, cy, rSecInner, linePaint)
+            canvas.drawCircle(cx, cy, rOuter, linePaint)
+            canvas.drawCircle(cx, cy, rHoursInner, linePaint)
+            canvas.drawCircle(cx, cy, rMinInner, linePaint)
+            canvas.drawCircle(cx, cy, rSecInner, linePaint)
 
-        canvas.drawLine(cx - rOuter, cy, cx - rSecInner, cy, dimLinePaint)
-        canvas.drawLine(cx + rSecInner, cy, cx + rOuter, cy, dimLinePaint)
-        canvas.drawLine(cx, cy - rOuter, cx, cy - rSecInner, dimLinePaint)
-        canvas.drawLine(cx, cy + rSecInner, cx, cy + rOuter, dimLinePaint)
+            canvas.drawLine(cx - rOuter, cy, cx - rSecInner, cy, dimLinePaint)
+            canvas.drawLine(cx + rSecInner, cy, cx + rOuter, cy, dimLinePaint)
+            canvas.drawLine(cx, cy - rOuter, cx, cy - rSecInner, dimLinePaint)
+            canvas.drawLine(cx, cy + rSecInner, cx, cy + rOuter, dimLinePaint)
 
-        textPaint.textSize = rOuter * 0.095f
-        val hourR = (rOuter + rHoursInner) / 2f
-        canvas.drawText("12", cx, cy - hourR + textPaint.textSize * 0.35f, textPaint)
-        canvas.drawText("6", cx, cy + hourR + textPaint.textSize * 0.35f, textPaint)
-        canvas.drawText("3", cx + hourR, cy + textPaint.textSize * 0.35f, textPaint)
-        canvas.drawText("9", cx - hourR, cy + textPaint.textSize * 0.35f, textPaint)
+            textPaint.textSize = rOuter * 0.095f
+            val hourR = (rOuter + rHoursInner) / 2f
+            canvas.drawText("12", cx, cy - hourR + textPaint.textSize * 0.35f, textPaint)
+            canvas.drawText("6", cx, cy + hourR + textPaint.textSize * 0.35f, textPaint)
+            canvas.drawText("3", cx + hourR, cy + textPaint.textSize * 0.35f, textPaint)
+            canvas.drawText("9", cx - hourR, cy + textPaint.textSize * 0.35f, textPaint)
 
-        textPaint.textSize = rOuter * 0.075f
-        val minR = (rHoursInner + rMinInner) / 2f
-        canvas.drawText("60", cx, cy - minR + textPaint.textSize * 0.35f, textPaint)
-        canvas.drawText("30", cx, cy + minR + textPaint.textSize * 0.35f, textPaint)
-        canvas.drawText("15", cx + minR, cy + textPaint.textSize * 0.35f, textPaint)
-        canvas.drawText("45", cx - minR, cy + textPaint.textSize * 0.35f, textPaint)
+            textPaint.textSize = rOuter * 0.075f
+            val minR = (rHoursInner + rMinInner) / 2f
+            canvas.drawText("60", cx, cy - minR + textPaint.textSize * 0.35f, textPaint)
+            canvas.drawText("30", cx, cy + minR + textPaint.textSize * 0.35f, textPaint)
+            canvas.drawText("15", cx + minR, cy + textPaint.textSize * 0.35f, textPaint)
+            canvas.drawText("45", cx - minR, cy + textPaint.textSize * 0.35f, textPaint)
 
-        val cal = Calendar.getInstance()
-        val ms = cal.get(Calendar.MILLISECOND)
-        val sec = cal.get(Calendar.SECOND) + ms / 1000f
-        val min = cal.get(Calendar.MINUTE) + sec / 60f
-        val hr = (cal.get(Calendar.HOUR) % 12) + min / 60f
+            val cal = Calendar.getInstance()
+            val ms = cal.get(Calendar.MILLISECOND)
+            val sec = cal.get(Calendar.SECOND) + ms / 1000f
+            val min = cal.get(Calendar.MINUTE) + sec / 60f
+            val hr = (cal.get(Calendar.HOUR) % 12) + min / 60f
 
-        val angleHr = hr * 30f
-        val angleMin = min * 6f
-        val angleSec = sec * 6f
+            val angleHr = hr * 30f
+            val angleMin = min * 6f
+            val angleSec = sec * 6f
 
-        drawTrail(canvas, cx, cy, rHoursInner, rOuter, angleHr, 72f)
-        drawPlane(canvas, cx, cy, hourR, angleHr, rOuter * 0.085f, 0)
+            drawTrail(canvas, cx, cy, rHoursInner, rOuter, angleHr, 72f)
+            drawPlane(canvas, cx, cy, hourR, angleHr, rOuter * 0.085f, 0)
 
-        drawTrail(canvas, cx, cy, rMinInner, rHoursInner, angleMin, 62f)
-        drawPlane(canvas, cx, cy, minR, angleMin, rOuter * 0.075f, 1)
+            drawTrail(canvas, cx, cy, rMinInner, rHoursInner, angleMin, 62f)
+            drawPlane(canvas, cx, cy, minR, angleMin, rOuter * 0.075f, 1)
 
-        drawTrail(canvas, cx, cy, rSecInner, rMinInner, angleSec, 54f)
-        drawPlane(canvas, cx, cy, (rMinInner + rSecInner) / 2f, angleSec, rOuter * 0.068f, 2)
+            drawTrail(canvas, cx, cy, rSecInner, rMinInner, angleSec, 54f)
+            drawPlane(canvas, cx, cy, (rMinInner + rSecInner) / 2f, angleSec, rOuter * 0.068f, 2)
+        }
 
-        val hudTop = cy + rOuter + h * 0.07f
+        val hudTop = if (showRadar) cy + rOuter + h * 0.07f else h * 0.18f
         drawHud(canvas, w, hudTop)
 
         postInvalidateOnAnimation()
@@ -203,41 +212,52 @@ class RadarChargingView @JvmOverloads constructor(
     private fun drawHud(canvas: Canvas, w: Float, top: Float) {
         val cx = w / 2f
         val t = telemetry
+        var cursorY = top
 
-        hudValuePaint.textSize = w * 0.14f
-        canvas.drawText("${t.percentage}%", cx, top + w * 0.10f, hudValuePaint)
+        if (showPercent) {
+            hudValuePaint.textSize = w * 0.14f
+            canvas.drawText("${t.percentage}%", cx, cursorY + w * 0.10f, hudValuePaint)
 
-        val barW = w * 0.74f
-        val barH = w * 0.032f
-        val barLeft = cx - barW / 2f
-        val barTop = top + w * 0.15f
-        val segments = 20
-        val segW = (barW / segments) * 0.78f
-        val filledSegs = (t.percentage / 100f * segments).roundToInt()
+            val barW = w * 0.74f
+            val barH = w * 0.032f
+            val barLeft = cx - barW / 2f
+            val barTop = cursorY + w * 0.15f
+            val segments = 20
+            val segW = (barW / segments) * 0.78f
+            val filledSegs = (t.percentage / 100f * segments).roundToInt()
 
-        val segPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (i in 0 until segments) {
-            val sx = barLeft + i * (barW / segments)
-            segPaint.color = if (i < filledSegs) Color.parseColor("#00FF66") else Color.parseColor("#2400FF66")
-            canvas.drawRect(sx, barTop, sx + segW, barTop + barH, segPaint)
+            val segPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            for (i in 0 until segments) {
+                val sx = barLeft + i * (barW / segments)
+                segPaint.color = if (i < filledSegs) Color.parseColor("#00FF66") else Color.parseColor("#2400FF66")
+                canvas.drawRect(sx, barTop, sx + segW, barTop + barH, segPaint)
+            }
+            cursorY = barTop + barH + w * 0.04f
         }
 
-        hudLabelPaint.textSize = w * 0.036f
-        canvas.drawText("MODO: ${t.chargingMode}", cx, barTop + w * 0.09f, hudLabelPaint)
+        if (showMode) {
+            hudLabelPaint.textSize = w * 0.036f
+            canvas.drawText("MODO: ${t.chargingMode}", cx, cursorY + w * 0.05f, hudLabelPaint)
+            cursorY += w * 0.11f
+        }
 
-        val rowY = barTop + w * 0.20f
-        val col1 = w * 0.22f
-        val col2 = w * 0.50f
-        val col3 = w * 0.78f
+        val metrics = buildList {
+            if (showTime) add("RESTANTE" to t.timeRemainingText)
+            if (showVoltage) add("VOLTAJE" to String.format(Locale.US, "%.2f V", t.voltageV))
+            if (showWatts) add("VATIOS" to String.format(Locale.US, "%.1f W", t.wattsW))
+        }
 
-        hudLabelPaint.textSize = w * 0.030f
-        canvas.drawText("RESTANTE", col1, rowY, hudLabelPaint)
-        canvas.drawText("VOLTAJE", col2, rowY, hudLabelPaint)
-        canvas.drawText("VATIOS", col3, rowY, hudLabelPaint)
+        if (metrics.isNotEmpty()) {
+            val rowY = cursorY + w * 0.05f
+            val count = metrics.size
+            hudLabelPaint.textSize = w * 0.030f
+            hudValuePaint.textSize = w * 0.052f
 
-        hudValuePaint.textSize = w * 0.052f
-        canvas.drawText(t.timeRemainingText, col1, rowY + w * 0.068f, hudValuePaint)
-        canvas.drawText(String.format(Locale.US, "%.2f V", t.voltageV), col2, rowY + w * 0.068f, hudValuePaint)
-        canvas.drawText(String.format(Locale.US, "%.1f W", t.wattsW), col3, rowY + w * 0.068f, hudValuePaint)
+            metrics.forEachIndexed { idx, (label, value) ->
+                val colX = w * ((idx + 0.5f) / count)
+                canvas.drawText(label, colX, rowY, hudLabelPaint)
+                canvas.drawText(value, colX, rowY + w * 0.068f, hudValuePaint)
+            }
+        }
     }
 }
