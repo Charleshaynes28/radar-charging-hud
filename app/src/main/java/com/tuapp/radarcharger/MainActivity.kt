@@ -109,14 +109,14 @@ class MainActivity : Activity() {
             setter = { HudPrefs.setOverlayEnabled(this, it) },
             extraAction = { enabled ->
                 val svc = Intent(this, ChargingOverlayService::class.java)
-                if (enabled) {
+                if (!enabled) {
+                    stopService(svc)
+                } else if (BatteryTelemetryReader.read(this).isCharging) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
                         Toast.makeText(this, "Activa primero el permiso de superposición", Toast.LENGTH_SHORT).show()
                     } else {
                         ContextCompat.startForegroundService(this, svc)
                     }
-                } else {
-                    stopService(svc)
                 }
             }
         )
@@ -193,4 +193,3 @@ class MainActivity : Activity() {
         }
     }
 }
-
