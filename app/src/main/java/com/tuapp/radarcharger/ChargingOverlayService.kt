@@ -47,7 +47,7 @@ class ChargingOverlayService : Service() {
                     openLockRadar()
                 }
             }
-            handler.postDelayed(this, 3000)
+            handler.postDelayed(this, 2500)
         }
     }
 
@@ -89,7 +89,22 @@ class ChargingOverlayService : Service() {
         ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         isReceiverRegistered = true
 
+        if (isChargingNow() && isLockedOrOff()) {
+            openLockRadar()
+        }
+
         handler.post(loopRunnable)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!HudPrefs.isOverlayEnabled(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (isChargingNow() && isLockedOrOff()) {
+            openLockRadar()
+        }
+        return START_STICKY
     }
 
     private fun isChargingNow(): Boolean {
@@ -185,4 +200,3 @@ class ChargingOverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
-
