@@ -9,21 +9,28 @@ import androidx.core.content.ContextCompat
 
 class PowerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val serviceIntent = Intent(context, ChargingOverlayService::class.java)
+        val svcIntent = Intent(context, ChargingOverlayService::class.java)
         when (intent.action) {
             Intent.ACTION_POWER_CONNECTED,
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                if (HudPrefs.isOverlayEnabled(context) && isChargingNow(context)) {
+                if (!HudPrefs.isOverlayEnabled(context)) return
+                if (!isChargingNow(context) && intent.action == Intent.ACTION_POWER_CONNECTED) return
+                try {
+                    ContextCompat.startForegroundService(context, svcIntent)
+                } catch (_: Exception) {
+                    val trigger = Intent(context, ChargeTriggerActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                    }
                     try {
-                        ContextCompat.startForegroundService(context, serviceIntent)
+                        context.startActivity(trigger)
                     } catch (_: Exception) {
                     }
                 }
             }
             Intent.ACTION_POWER_DISCONNECTED -> {
                 try {
-                    context.stopService(serviceIntent)
+                    context.stopService(svcIntent)
                 } catch (_: Exception) {
                 }
             }
@@ -37,3 +44,4 @@ class PowerReceiver : BroadcastReceiver() {
             status == BatteryManager.BATTERY_STATUS_FULL
     }
 }
+
