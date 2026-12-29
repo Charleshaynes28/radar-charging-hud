@@ -1,5 +1,6 @@
 package com.tuapp.radarcharger
 
+import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -190,9 +192,16 @@ class ChargingOverlayService : Service() {
         }
         val pendingIntent = PendingIntent.getActivity(this, 0, openIntent, pendingFlags)
 
+        val hasNotifPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("Radar Charging HUD activo")
-            .setContentText("Toca para abrir radar en bloqueo si One UI lo oculta")
+            .setContentText(
+                if (hasNotifPerm) "Monitoreando carga y bloqueo"
+                else "Activa permiso de notificaciones para ver estado"
+            )
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -216,3 +225,4 @@ class ChargingOverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
+
