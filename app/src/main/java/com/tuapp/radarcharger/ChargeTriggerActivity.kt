@@ -28,3 +28,10 @@ class ChargeTriggerActivity : Activity() {
         overridePendingTransition(0, 0)
     }
 }
+
+        }
+
+        finish()
+        overridePendingTransition(0, 0)
+    }
+}
