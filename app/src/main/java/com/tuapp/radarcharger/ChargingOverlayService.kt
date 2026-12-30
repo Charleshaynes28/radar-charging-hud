@@ -334,4 +334,10 @@ class ChargingOverlayService : Service() {
         super.onDestroy()
     }
 
-    override fun
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val EXTRA_POWER_CONNECTED = "extra_power_connected"
+        const val EXTRA_TRIGGER_RADAR = "extra_trigger_radar"
+    }
+}
