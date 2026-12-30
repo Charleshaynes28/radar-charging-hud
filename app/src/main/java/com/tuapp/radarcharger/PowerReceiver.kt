@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.util.Log
 import androidx.core.content.ContextCompat
 
 class PowerReceiver : BroadcastReceiver() {
@@ -29,6 +30,7 @@ class PowerReceiver : BroadcastReceiver() {
                     appContext.stopService(svcIntent)
                 } catch (_: Exception) {
                 }
+                ChargingOverlayService.cancelLaunchNotification(appContext)
             }
 
             Intent.ACTION_BOOT_COMPLETED,
@@ -47,7 +49,9 @@ class PowerReceiver : BroadcastReceiver() {
         }
         try {
             ContextCompat.startForegroundService(context, svcIntent)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo iniciar el servicio desde el evento de carga", e)
+            ChargingOverlayService.postLaunchNotification(context)
         }
     }
 
@@ -62,5 +66,9 @@ class PowerReceiver : BroadcastReceiver() {
         val status = statusIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         return status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
+    }
+
+    companion object {
+        private const val TAG = "PowerReceiver"
     }
 }

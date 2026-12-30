@@ -269,12 +269,11 @@ class ChargingOverlayService : Service() {
     }
 
     private fun startForegroundNotification(charging: Boolean) {
-        val channelId = "radar_charging_hud_v2"
         val nm = getSystemService(NotificationManager::class.java)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                channelId,
+                CHANNEL_ID,
                 "Radar Charging HUD",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
@@ -286,18 +285,18 @@ class ChargingOverlayService : Service() {
         val fullScreenIntent = Intent(this, LockOverlayActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val fullScreenPending = PendingIntent.getActivity(
+            this,
+            10,
+            fullScreenIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        } else {
-            PendingIntent.FLAG_UPDATE_CURRENT
-        }
-        val fullScreenPending = PendingIntent.getActivity(this, 10, fullScreenIntent, flags)
+        )
 
         val hasNotifPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
 
-        val builder = NotificationCompat.Builder(this, channelId)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Radar Charging HUD")
             .setContentText(
                 when {
@@ -318,7 +317,7 @@ class ChargingOverlayService : Service() {
             builder.setFullScreenIntent(fullScreenPending, true)
         }
 
-        startForeground(1001, builder.build())
+        startForeground(NOTIFICATION_ID, builder.build())
     }
 
     override fun onDestroy() {
@@ -337,7 +336,56 @@ class ChargingOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val CHANNEL_ID = "radar_charging_hud_v2"
+        private const val NOTIFICATION_ID = 1001
+
         const val EXTRA_POWER_CONNECTED = "extra_power_connected"
         const val EXTRA_TRIGGER_RADAR = "extra_trigger_radar"
+
+        fun postLaunchNotification(context: Context) {
+            val appContext = context.applicationContext
+            val nm = appContext.getSystemService(NotificationManager::class.java)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Radar Charging HUD",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Muestra el radar de carga en pantalla de bloqueo"
+            }
+            nm.createNotificationChannel(channel)
+
+            val activityIntent = Intent(appContext, LockOverlayActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                appContext,
+                10,
+                activityIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+                .setContentTitle("Radar Charging HUD")
+                .setContentText("Conectado: toca para mostrar el HUD")
+                .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
+                .setContentIntent(pendingIntent)
+                .setOngoing(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .apply {
+                    if (
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+                        nm.canUseFullScreenIntent()
+                    ) {
+                        setFullScreenIntent(pendingIntent, true)
+                    }
+                }
+                .build()
+
+            nm.notify(NOTIFICATION_ID, notification)
+        }
+
+        fun cancelLaunchNotification(context: Context) {
+            context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        }
     }
 }
