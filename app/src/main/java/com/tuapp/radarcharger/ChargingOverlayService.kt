@@ -354,7 +354,7 @@ class ChargingOverlayService : Service() {
             }
             nm.createNotificationChannel(channel)
 
-            val activityIntent = Intent(appContext, LockOverlayActivity::class.java).apply {
+            val activityIntent = Intent(appContext, ChargeTriggerActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
             val pendingIntent = PendingIntent.getActivity(
@@ -365,20 +365,12 @@ class ChargingOverlayService : Service() {
             )
             val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
                 .setContentTitle("Radar Charging HUD")
-                .setContentText("Conectado: toca para mostrar el HUD")
+                .setContentText("Carga detectada: toca para iniciar el servicio")
                 .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
                 .setContentIntent(pendingIntent)
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .apply {
-                    if (
-                        Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
-                        nm.canUseFullScreenIntent()
-                    ) {
-                        setFullScreenIntent(pendingIntent, true)
-                    }
-                }
                 .build()
 
             nm.notify(NOTIFICATION_ID, notification)
