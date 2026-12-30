@@ -10,7 +10,10 @@ class ChargeTriggerActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val shouldStop = intent?.getBooleanExtra("stop_service", false) == true
-        val svcIntent = Intent(this, ChargingOverlayService::class.java)
+        val svcIntent = Intent(this, ChargingOverlayService::class.java).apply {
+            putExtra(ChargingOverlayService.EXTRA_POWER_CONNECTED, !shouldStop)
+            putExtra(ChargingOverlayService.EXTRA_TRIGGER_RADAR, !shouldStop)
+        }
 
         if (shouldStop) {
             stopService(svcIntent)
